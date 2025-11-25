@@ -4,14 +4,15 @@ from tqdm import tqdm
 import zipfile
 import pandas as pd
 import torch
+import numpy as np
 
 # Configuration
 DATA_DIR = "./data"
 ZIP_PATH = os.path.join(DATA_DIR, "ml-32m.zip")
 EXTRACT_DIR = os.path.join(DATA_DIR, "ml-32m")
 OUTPUT_PATH = os.path.join(DATA_DIR, "processed_movielens.pt")
-RATING_THRESHOLD = 4.0
-GRAPH_TYPE = 'bipartite' # bipartite or heterogeneous
+rating_threshold = 4.0
+tags_freq = 100
 
 def download_data(url="https://files.grouplens.org/datasets/movielens/ml-32m.zip",
                   zip_path=ZIP_PATH,
@@ -45,18 +46,14 @@ def download_data(url="https://files.grouplens.org/datasets/movielens/ml-32m.zip
     
     print(f"Unzipping Complete at {extract_dir}")
 
-def preprocess_data(extract_dir=EXTRACT_DIR,
-                    output_path=OUTPUT_PATH,
-                    rating_threshold=RATING_THRESHOLD,
-                    graph=GRAPH_TYPE):
+def bipartite_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_threshold=rating_threshold):
     """
-    Preprocess MovieLens into a bipartite or heterogeneous graph
+    Preprocess MovieLens for a bipartite graph
 
     Args:
         extract_dir (str): Path to unzipped MovieLens dataset.
         output_path (str): Path to save processed torch file.
         rating_threshold (float): Only include ratings >= threshold.
-        graph (str): bipartite or heterogeneous
     Returns:
         dict: A dictionary containing:
             - edge_index (tensor): Tensor of shape [2, num_edges]
@@ -69,14 +66,8 @@ def preprocess_data(extract_dir=EXTRACT_DIR,
     """
     print("Preprocessing Data Started")
     ratings_file = os.path.join(extract_dir, "ratings.csv")
-    movies_file = os.path.join(extract_dir, "movies.csv")
-    tags_file = os.path.join(extract_dir, "tags.csv")
-    links_file = os.path.join(extract_dir, "links.csv")
 
     ratings = pd.read_csv(ratings_file)
-    movies = pd.read_csv(movies_file)
-    tags = pd.read_csv(tags_file)
-    links = pd.read_csv(links_file)
     
     ratings = ratings[ratings["rating"] >= rating_threshold].copy() # An edge exists if a user rates a movie higher than or equal to threshold
     ratings = ratings.groupby('userId').filter(lambda x: len(x) > 0) # Removes isolated nodes
@@ -87,15 +78,15 @@ def preprocess_data(extract_dir=EXTRACT_DIR,
     unique_movies = sorted(ratings["movieId"].unique())
     
     u2id = {u: i for i, u in enumerate(unique_users)}
-    m2id_local = {m: i for i, m in enumerate(unique_movies)}
+    m2id = {m: i for i, m in enumerate(unique_movies)}
     
     num_users = len(u2id)
-    num_items = len(m2id_local)
+    num_items = len(m2id)
     
-    m2id_offset = {m: i + num_users for m, i in m2id_local.items()} # Prevents indices overlap with userId
+    offset_id = {m: i + num_users for m, i in m2id.items()} # Prevents indices overlap with userId
     
     ratings["userId"] = ratings["userId"].map(u2id)
-    ratings["movieId"] = ratings["movieId"].map(m2id_offset)
+    ratings["movieId"] = ratings["movieId"].map(offset_id)
 
     edge_index = torch.stack([
         torch.tensor(ratings["userId"].values, dtype=torch.long),
@@ -108,36 +99,161 @@ def preprocess_data(extract_dir=EXTRACT_DIR,
         "num_items": num_items,
         "num_nodes": num_users + num_items,
         "user_id_map": u2id,
-        "item_id_map_local": m2id_local,
-        "item_id_map_offset": m2id_offset
+        "item_id_map_local": m2id,
+        "item_id_map_offset": offset_id
     }
     
     torch.save(data, output_path)
     print("Preprocessing Data Completed")
 
+def hetero_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_threshold=rating_threshold, tags_freq=tags_freq):
+    """
+    Preprocess MovieLens for a heterogeneous graph
+
+    Args:
+        extract_dir (str): Path to unzipped MovieLens dataset.
+        output_path (str): Path to save processed torch file.
+        rating_threshold (float): Only include ratings >= threshold.
+    Returns:
+        dict: A dictionary containing:
+
+    """
+    print("Preprocessing Bipartite Data Started")
+    
+    # ---------------------------------------
+    # 1. User -> Movie edges (ratings file)
+    # ---------------------------------------
+    ratings_file = os.path.join(extract_dir, "ratings.csv")
+    ratings = pd.read_csv(ratings_file)
+    
+    ratings = ratings[ratings["rating"] >= rating_threshold].copy()
+    ratings = ratings.groupby('userId').filter(lambda x: len(x) > 0)
+    ratings = ratings.groupby('movieId').filter(lambda x: len(x) > 0)
+
+    unique_users = sorted(ratings["userId"].unique())
+    unique_movies = sorted(ratings["movieId"].unique())
+    
+    u2id = {u: i for i, u in enumerate(unique_users)}
+    m2id = {m: i for i, m in enumerate(unique_movies)}
+    
+    num_users = len(u2id)
+    num_movies = len(m2id)
+    
+    movie_offset = {m: i + num_users for m, i in m2id.items()}
+    
+    ratings["userId"] = ratings["userId"].map(u2id)
+    ratings["movieId"] = ratings["movieId"].map(movie_offset)
+
+    edge_user_movie = torch.stack([
+        torch.tensor(ratings["userId"].values, dtype=torch.long),
+        torch.tensor(ratings["movieId"].values, dtype=torch.long)
+    ], dim=0)
+
+    edge_movie_user = torch.stack([
+        edge_user_movie[1], 
+        edge_user_movie[0]
+    ], dim=0)
+
+    # ---------------------------------------
+    # 2. Movie -> Genre (movies file)
+    # ---------------------------------------
+    movies_file = os.path.join(extract_dir, "movies.csv")
+    movies = pd.read_csv(movies_file)
+    
+    movies = movies[movies["movieId"].isin(unique_movies)]
+    movies["genres"] = movies["genres"].apply(lambda x: x.split("|"))
+    
+    unique_genres = sorted({g for lst in movies["genres"].tolist() for g in lst})
+    g2id = {g: i for i, g in enumerate(unique_genres)}
+    
+    num_genres = len(g2id)
+    
+    genre_offset = {m: i + num_users + num_movies for m, i in g2id.items()}
+    
+    mid_gid_mapping = []
+    for idx, row in movies.iterrows():
+        m = movie_offset[row["movieId"]]
+        for g in row["genres"]:
+            mid_gid_mapping.append((m, genre_offset[g]))
+    
+    movie_genre_df = pd.DataFrame(mid_gid_mapping, columns=["movieId", "genreId"])
+    
+    edge_movie_genre = torch.from_numpy(
+        np.vstack([
+            movie_genre_df["movieId"].values,
+            movie_genre_df["genreId"].values
+        ])
+    ).long()
+
+    edge_genre_movie = torch.stack([
+        edge_movie_genre[1],
+        edge_movie_genre[0]
+    ], dim=0)
+
+    # ---------------------------------------
+    # 3. Movie -> Tags (tags file)
+    # ---------------------------------------
+    tags_file = os.path.join(extract_dir, "tags.csv")
+    tags = pd.read_csv(tags_file)
+
+    tags = tags[tags["movieId"].isin(unique_movies)]
+    frequent_tags = tags["tag"].value_counts()
+    frequent_tags = frequent_tags[frequent_tags >= tags_freq]
+    tags = tags[tags["tag"].isin(frequent_tags.index)]
+    
+    unique_tags = sorted(frequent_tags.index)
+    t2id = {t: i for i, t in enumerate(unique_tags)}
+    
+    num_tags = len(t2id)
+    
+    tags_offset = {m: i + num_users + num_movies + num_genres for m, i in t2id.items()}
+    
+    tags["movieId"] = tags["movieId"].map(movie_offset)
+    tags["tagId"] = tags["tag"].map(tags_offset)
+    
+    edge_movie_tag = torch.stack([
+        torch.tensor(tags["movieId"].values, dtype=torch.long),
+        torch.tensor(tags["tagId"].values, dtype=torch.long)
+    ], dim=0)
+
+    edge_tag_movie = torch.stack([
+        edge_movie_tag[1],
+        edge_movie_tag[0]
+    ], dim=0)
+
+    # ---------------------------------------
+    # 4. Save everything
+    # ---------------------------------------
+    data = {
+        "node_maps": {
+            "users": u2id,
+            "movies": m2id,
+            "genres": g2id,
+            "tags": t2id
+        },
+
+        "num_nodes": {
+            "user": num_users,
+            "movie": num_movies,
+            "genre": num_genres,
+            "tag": num_tags
+        },
+
+        "edge_index_dict": {
+            ("user", "movie"): edge_user_movie,
+            ("movie", "user"): edge_movie_user,
+            
+            ("movie", "genre"): edge_movie_genre,
+            ("genre", "movie"): edge_genre_movie,
+            
+            ("movie", "tag"): edge_movie_tag,
+            ("tag", "movie"): edge_tag_movie,
+        }
+    }
+
+    torch.save(data, output_path)
+    print("Preprocessing Heterogeneous Data Completed")
 
 download_data()
-preprocess_data()
-
-
-
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+bipartite_process()
+hetero_process()
