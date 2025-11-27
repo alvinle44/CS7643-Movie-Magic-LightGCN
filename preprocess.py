@@ -12,7 +12,7 @@ ZIP_PATH = os.path.join(DATA_DIR, "ml-32m.zip")
 EXTRACT_DIR = os.path.join(DATA_DIR, "ml-32m")
 OUTPUT_PATH = os.path.join(DATA_DIR, "processed_movielens.pt")
 rating_threshold = 4.0
-tags_freq = 100
+tags_freq = 200
 
 def download_data(url="https://files.grouplens.org/datasets/movielens/ml-32m.zip",
                   zip_path=ZIP_PATH,
@@ -139,8 +139,10 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_thre
     num_users = len(u2id)
     num_movies = len(m2id)
     
-    movie_offset = {m: i + num_users for m, i in m2id.items()}
-    
+    # movie_offset = {m: i + num_users for m, i in m2id.items()}
+    #potential fix
+    movie_offset = m2id 
+
     ratings["userId"] = ratings["userId"].map(u2id)
     ratings["movieId"] = ratings["movieId"].map(movie_offset)
 
@@ -168,7 +170,7 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_thre
     
     num_genres = len(g2id)
     
-    genre_offset = {m: i + num_users + num_movies for m, i in g2id.items()}
+    genre_offset = g2id
     
     mid_gid_mapping = []
     for idx, row in movies.iterrows():
@@ -206,7 +208,7 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_thre
     
     num_tags = len(t2id)
     
-    tags_offset = {m: i + num_users + num_movies + num_genres for m, i in t2id.items()}
+    tags_offset = t2id
     
     tags["movieId"] = tags["movieId"].map(movie_offset)
     tags["tagId"] = tags["tag"].map(tags_offset)
