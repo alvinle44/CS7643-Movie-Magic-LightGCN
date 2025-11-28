@@ -10,7 +10,8 @@ import numpy as np
 DATA_DIR = "./data"
 ZIP_PATH = os.path.join(DATA_DIR, "ml-32m.zip")
 EXTRACT_DIR = os.path.join(DATA_DIR, "ml-32m")
-OUTPUT_PATH = os.path.join(DATA_DIR, "processed_movielens.pt")
+BIPARTITE_OUTPUT_PATH = os.path.join(DATA_DIR, "bipartite_movielens.pt")
+HETERO_OUTPUT_PATH    = os.path.join(DATA_DIR, "hetero_movielens.pt")
 rating_threshold = 4.0
 tags_freq = 100
 
@@ -46,7 +47,7 @@ def download_data(url="https://files.grouplens.org/datasets/movielens/ml-32m.zip
     
     print(f"Unzipping Complete at {extract_dir}")
 
-def bipartite_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_threshold=rating_threshold):
+def bipartite_process(extract_dir=EXTRACT_DIR, output_path=BIPARTITE_OUTPUT_PATH, rating_threshold=rating_threshold):
     """
     Preprocess MovieLens for a bipartite graph
 
@@ -106,7 +107,7 @@ def bipartite_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_t
     torch.save(data, output_path)
     print("Preprocessing Data Completed")
 
-def hetero_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_threshold=rating_threshold, tags_freq=tags_freq):
+def hetero_process(extract_dir=EXTRACT_DIR, output_path=HETERO_OUTPUT_PATH, rating_threshold=rating_threshold, tags_freq=tags_freq):
     """
     Preprocess MovieLens for a heterogeneous graph
 
@@ -254,6 +255,7 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=OUTPUT_PATH, rating_thre
     torch.save(data, output_path)
     print("Preprocessing Heterogeneous Data Completed")
 
-download_data()
-bipartite_process()
-hetero_process()
+if __name__ == "__main__":
+    download_data()
+    bipartite_process()
+    hetero_process()
