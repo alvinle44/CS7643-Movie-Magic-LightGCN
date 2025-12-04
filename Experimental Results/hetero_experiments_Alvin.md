@@ -1,4 +1,4 @@
-### Experimental Results — Heterogeneous LightGCN (LR, Depth, and Embedding Sweeps)
+### Experimental Results — Heterogeneous LightGCN (by Alvin)
 
 | Sample Size | Embed Dim | Layers | LR     | Epochs | Batch | Genre | Tag | Val Recall@10 | Val NDCG@10 | Test Recall@10 | Test NDCG@10 |
 | ----------- | --------- | ------ | ------ | ------ | ----- | ----- | --- | ------------- | ----------- | -------------- | ------------ |
