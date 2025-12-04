@@ -1,4 +1,4 @@
-# Movie Recommendation with LightGCN
+# Movie Magic: Movie Recommendation with LightGCN
 
 This project implements and evaluates **Light Graph Convolutional Networks (LightGCN)** for movie recommendation using the **MovieLens dataset**. Two variants of the model are studied:
 
