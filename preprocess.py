@@ -5,6 +5,7 @@ import zipfile
 import pandas as pd
 import torch
 import numpy as np
+import re
 
 # Configuration
 DATA_DIR = "./data"
@@ -13,7 +14,7 @@ EXTRACT_DIR = os.path.join(DATA_DIR, "ml-32m")
 BIPARTITE_OUTPUT_PATH = os.path.join(DATA_DIR, "bipartite_movielens.pt")
 HETERO_OUTPUT_PATH    = os.path.join(DATA_DIR, "hetero_movielens.pt")
 rating_threshold = 4.0
-tags_freq = 100
+tags_freq = 200
 
 def download_data(url="https://files.grouplens.org/datasets/movielens/ml-32m.zip",
                   zip_path=ZIP_PATH,
@@ -140,8 +141,8 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=HETERO_OUTPUT_PATH, rati
     num_users = len(u2id)
     num_movies = len(m2id)
     
-    movie_offset = {m: i + num_users for m, i in m2id.items()}
-    
+    movie_offset = m2id 
+
     ratings["userId"] = ratings["userId"].map(u2id)
     ratings["movieId"] = ratings["movieId"].map(movie_offset)
 
@@ -169,7 +170,7 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=HETERO_OUTPUT_PATH, rati
     
     num_genres = len(g2id)
     
-    genre_offset = {m: i + num_users + num_movies for m, i in g2id.items()}
+    genre_offset = g2id
     
     mid_gid_mapping = []
     for idx, row in movies.iterrows():
@@ -207,7 +208,7 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=HETERO_OUTPUT_PATH, rati
     
     num_tags = len(t2id)
     
-    tags_offset = {m: i + num_users + num_movies + num_genres for m, i in t2id.items()}
+    tags_offset = t2id
     
     tags["movieId"] = tags["movieId"].map(movie_offset)
     tags["tagId"] = tags["tag"].map(tags_offset)
@@ -223,7 +224,57 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=HETERO_OUTPUT_PATH, rati
     ], dim=0)
 
     # ---------------------------------------
-    # 4. Save everything
+    # 4 Movie -> Time Buckets (year extraction)
+    # ---------------------------------------
+
+    def extract_year(title):
+        year = re.search(r'\((\d{4})\)', title)
+        if year:
+            return int(m.group(1))
+        return None
+
+    def year_to_bucket(year):
+        if year is None:
+            return None
+        if year < 1980: return "pre-1980"
+        elif year < 1990: return "1980s"
+        elif year < 2000: return "1990s"
+        elif year < 2010: return "2000s"
+        elif year < 2020: return "2010s"
+        return "2020s"
+    
+    # Extract years
+    movies["year"] = movies["title"].apply(extract_year)
+    movies["time_bucket"] = movies["year"].apply(year_to_bucket)
+
+    # Year Buckets
+    time_buckets = ["pre-1980", "1980s", "1990s", "2000s", "2010s", "2020s"]
+    tb2id = {tb: i for i, tb in enumerate(time_buckets)}
+
+    num_time = len(time_buckets)
+
+    
+    movie_time_edges = [[], []]  # movieId → time bucket ID
+
+    for idx, row in movies.iterrows():
+        m = movie_offset[row["movieId"]]
+        tb = row["time_bucket"]
+        if tb is None:
+            continue
+        tbid = tb2id[tb]
+        movie_time_edges[0].append(m)
+        movie_time_edges[1].append(tbid)
+
+    edge_movie_time = torch.tensor(movie_time_edges, dtype=torch.long)
+
+    # Reverse edge (time → movie)
+    edge_time_movie = torch.stack([
+        edge_movie_time[1],
+        edge_movie_time[0]
+    ], dim=0)
+
+    # ---------------------------------------
+    # 5. Save everything
     # ---------------------------------------
     data = {
         "node_maps": {
@@ -237,7 +288,8 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=HETERO_OUTPUT_PATH, rati
             "user": num_users,
             "movie": num_movies,
             "genre": num_genres,
-            "tag": num_tags
+            "tag": num_tags,
+            "time": num_time
         },
 
         "edge_index_dict": {
@@ -249,6 +301,10 @@ def hetero_process(extract_dir=EXTRACT_DIR, output_path=HETERO_OUTPUT_PATH, rati
             
             ("movie", "tag"): edge_movie_tag,
             ("tag", "movie"): edge_tag_movie,
+
+            ("movie", "time"): edge_movie_time,
+            ("time", "movie"): edge_time_movie,
+            
         }
     }
 
