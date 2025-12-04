@@ -9,7 +9,7 @@ The primary objective of this project is to assess whether heterogeneous side fe
 
 ## Dataset
 
-This project uses the **MovieLens 32M dataset**, provided by the GroupLens Research Group. The dataset contains approximately **32 million user ratings across over 2 million users and 87,000 movies**, along with associated metadata including **movie genres and user-generated tags**. Ratings are given on a 0.5–5.0 scale, making the dataset well-suited for implicit-feedback recommendation modeling after threshold-based binarization.
+This project uses the **MovieLens 32M dataset**, provided by the GroupLens Research Group. The dataset contains approximately **32 million user ratings across over 2 million users and 87,000 movies**, along with associated metadata including **movie genres and user-generated tags**. Ratings are given on a 0.5–5.0 scale, making the dataset well suited for implicit feedback recommendation modeling after threshold-based binarization.
 
 The full dataset is publicly available at:
 
@@ -19,4 +19,4 @@ https://grouplens.org/datasets/movielens/
 
 This project is primarily designed to be run on **Google Colab**.
 
-Standard Colab GPU resources are sufficient for training the **bipartite LightGCN model**. However, due to the increased graph size and memory demands of the heterogeneous model (with genre and tag embeddings), training typically requires an **A100 GPU High-RAM or an equivalent environment** to run reliably.
+Standard Colab GPU resources are sufficient for training the **bipartite LightGCN model**. However, due to the increased graph size and memory demands of the heterogeneous model, training typically requires an **A100 GPU High-RAM or an equivalent environment** to run reliably.
