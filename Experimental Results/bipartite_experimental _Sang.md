@@ -1,4 +1,5 @@
-Experimental Results — Bipartite LightGCN (by Sang & Jiaru)
+### Experimental Results — Bipartite LightGCN (by Sang)
+
 
 |    | Sample_Size   |   embed_dim |   num_layer |     lr |   Epochs |   Batch |   rating_threashold |    bpr |   Val Recall@10 |   Test Recall@10 |   Test NDCG@10 |
 |---:|:--------------|------------:|------------:|-------:|---------:|--------:|--------------------:|-------:|----------------:|-----------------:|---------------:|
